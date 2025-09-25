@@ -1,318 +1,238 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import Link from "next/link"
 import { Button } from "@/components/ui/button"
-import { Card } from "@/components/ui/card"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Input } from "@/components/ui/input"
 import {
-  ArrowLeft,
-  CloudRain,
-  Sun,
-  Wind,
-  Droplets,
-  ThermometerSun,
-  Calendar,
-  Info,
-  RefreshCw,
-  MapPin,
+  ArrowLeft, CloudRain, Sun, Wind, Droplets, ThermometerSun, Calendar, Info, RefreshCw, MapPin,
+  Cloud, Loader2, AlertTriangle, Search, Cloudy, Thermometer, Leaf, Sprout, Tractor
 } from "lucide-react"
-import WeatherCard from "@/components/weather-card"
-import WeatherRecommendation from "@/components/weather-recommendation"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useToast } from "@/hooks/use-toast"
 
-// Mock weather data (in a real app, this would come from an API)
-const mockWeatherData = {
-  current: {
-    temp: 32,
-    humidity: 65,
-    windSpeed: 12,
-    condition: "sunny",
-    rainfall: 0,
-  },
-  forecast: [
-    { day: "आज", date: "18 मई", temp: 32, condition: "sunny", rainfall: 0, humidity: 65 },
-    { day: "कल", date: "19 मई", temp: 30, condition: "partly-cloudy", rainfall: 0, humidity: 70 },
-    { day: "बुधवार", date: "20 मई", temp: 29, condition: "cloudy", rainfall: 20, humidity: 75 },
-    { day: "गुरुवार", date: "21 मई", temp: 27, condition: "rainy", rainfall: 40, humidity: 85 },
-    { day: "शुक्रवार", date: "22 मई", temp: 28, condition: "partly-cloudy", rainfall: 10, humidity: 80 },
-  ],
-  lastUpdated: "18 मई, 09:15 AM",
-  location: "जयपुर, राजस्थान",
-  crops: ["गेहूं", "चावल", "मक्का"],
+// --- Helper function to get a dynamic weather icon ---
+const getWeatherIcon = (condition: string, size: number) => {
+  const lowerCaseCondition = condition?.toLowerCase() || "";
+  if (lowerCaseCondition.includes("rain")) return <CloudRain size={size} className="text-gray-500" />;
+  if (lowerCaseCondition.includes("clear") || lowerCaseCondition.includes("sunny")) return <Sun size={size} className="text-yellow-500" />;
+  if (lowerCaseCondition.includes("clouds")) return <Cloudy size={size} className="text-gray-500" />;
+  return <Cloud size={size} className="text-gray-500" />;
+};
+
+
+// --- API Configuration (from your code) ---
+const API_KEY = process.env.NEXT_PUBLIC_WEATHER_API_KEY;
+const crops = ["Wheat", "Rice", "Corn"]
+
+// --- Helper Functions to Process API Data (from your code) ---
+const mapApiConditionToAppCondition = (apiCondition: string) => {
+  const lowerCaseCondition = apiCondition.toLowerCase()
+  if (lowerCaseCondition.includes("rain")) return "rainy"
+  if (lowerCaseCondition.includes("clear")) return "sunny"
+  if (lowerCaseCondition.includes("clouds")) return "cloudy"
+  return "partly-cloudy"
 }
 
-// Farming recommendations based on weather and crop
+const processForecastData = (forecastList: any[]) => {
+  const dailyData: { [key: string]: any } = {}
+  forecastList.forEach((entry) => {
+    const date = entry.dt_txt.split(" ")[0]
+    if (!dailyData[date]) {
+      dailyData[date] = entry
+    }
+  })
+  return Object.values(dailyData).slice(0, 5).map((dayData, index) => {
+    const date = new Date(dayData.dt * 1000)
+    const dayName = index === 0 ? "Today" : date.toLocaleDateString("en-US", { weekday: "long" })
+    return {
+      day: dayName,
+      date: date.toLocaleDateString("en-US", { day: "numeric", month: "short" }),
+      temp: Math.round(dayData.main.temp),
+      condition: mapApiConditionToAppCondition(dayData.weather[0].main),
+      rainfall: dayData.rain ? dayData.rain["3h"] || 0 : 0,
+      humidity: dayData.main.humidity,
+    }
+  })
+}
+
+// --- Farming Recommendations (from your code) ---
 const getRecommendations = (weather: any, crop: string) => {
-  const recommendations = {
-    गेहूं: [
-      {
-        condition: "sunny",
-        text: "तेज धूप में सिंचाई सुबह या शाम को करें। फसल में पानी की मात्रा बनाए रखें।",
-        icon: "water",
-        priority: "high",
-      },
-      {
-        condition: "rainy",
-        text: "बारिश के दौरान खेत में पानी जमा न होने दें। जल निकासी सुनिश्चित करें।",
-        icon: "drainage",
-        priority: "high",
-      },
-      {
-        condition: "any",
-        text: "फसल की नियमित निगरानी करें और कीट या रोग के लक्षण दिखने पर तुरंत उपचार करें।",
-        icon: "monitor",
-        priority: "medium",
-      },
-    ],
-    चावल: [
-      {
-        condition: "sunny",
-        text: "खेत में पानी का स्तर 5 सेमी बनाए रखें। अधिक तापमान में पानी की मात्रा बढ़ाएं।",
-        icon: "water",
-        priority: "high",
-      },
-      {
-        condition: "rainy",
-        text: "अतिरिक्त बारिश के दौरान खेत से अतिरिक्त पानी निकालें।",
-        icon: "drainage",
-        priority: "high",
-      },
-      {
-        condition: "any",
-        text: "नाइट्रोजन उर्वरक का प्रयोग करें और खरपतवार नियंत्रण सुनिश्चित करें।",
-        icon: "fertilizer",
-        priority: "medium",
-      },
-    ],
-    मक्का: [
-      {
-        condition: "sunny",
-        text: "गर्म मौसम में नियमित सिंचाई करें, विशेषकर फूल और दाना बनने के समय।",
-        icon: "water",
-        priority: "high",
-      },
-      {
-        condition: "rainy",
-        text: "अत्यधिक नमी से फंगल रोग हो सकते हैं। फंगसाइड का छिड़काव करें।",
-        icon: "disease",
-        priority: "high",
-      },
-      {
-        condition: "any",
-        text: "फॉल आर्मीवॉर्म के लिए फसल की नियमित जांच करें और नियंत्रण उपाय अपनाएं।",
-        icon: "pest",
-        priority: "medium",
-      },
-    ],
-  }
-
-  // Get current weather condition
-  const currentCondition = weather.current.condition
+  if (!weather) return []
+  const recommendations = { Wheat: [{ condition: "sunny", text: "In bright sun, irrigate in the morning or evening. Maintain water levels in the crop.", icon: "water", priority: "high" }, { condition: "rainy", text: "Do not let water accumulate in the field during rain. Ensure proper drainage.", icon: "drainage", priority: "high" }, { condition: "any", text: "Monitor the crop regularly and treat immediately if signs of pests or diseases appear.", icon: "monitor", priority: "medium" }], Rice: [{ condition: "sunny", text: "Maintain a water level of 5 cm in the field. Increase water amount in high temperatures.", icon: "water", priority: "high" }, { condition: "rainy", text: "Drain excess water from the field during heavy rainfall.", icon: "drainage", priority: "high" }, { condition: "any", text: "Apply nitrogen fertilizer and ensure weed control.", icon: "fertilizer", priority: "medium" }], Corn: [{ condition: "sunny", text: "Irrigate regularly in hot weather, especially during flowering and grain formation.", icon: "water", priority: "high" }, { condition: "rainy", text: "Excessive moisture can cause fungal diseases. Consider spraying fungicide.", icon: "disease", priority: "high" }, { condition: "any", text: "Regularly check the crop for Fall Armyworm and take control measures.", icon: "pest", priority: "medium" }] }
+  const currentCondition = weather.condition
   const selectedCrop = crop as keyof typeof recommendations
-
-  // Filter recommendations for the selected crop and current weather condition
   return recommendations[selectedCrop].filter((rec) => rec.condition === currentCondition || rec.condition === "any")
 }
 
+// --- Main Weather Page Component ---
 export default function WeatherPage() {
-  const [selectedCrop, setSelectedCrop] = useState(mockWeatherData.crops[0])
-  const [isRefreshing, setIsRefreshing] = useState(false)
+  const [weatherData, setWeatherData] = useState<any>(null)
+  const [forecastData, setForecastData] = useState<any[]>([])
+  const [location, setLocation] = useState("")
+  const [cityInput, setCityInput] = useState("Mumbai")
+  const [selectedCrop, setSelectedCrop] = useState(crops[0])
+  const [isLoading, setIsLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
   const { toast } = useToast()
+  const [lastUpdatedTime, setLastUpdatedTime] = useState("");
 
-  // Simulate refreshing weather data
-  const refreshWeather = () => {
-    setIsRefreshing(true)
-
-    // Simulate API call delay
-    setTimeout(() => {
-      setIsRefreshing(false)
-      toast({
-        title: "मौसम अपडेट",
-        description: "मौसम की जानकारी अपडेट की गई है।",
-        duration: 3000,
-      })
-    }, 2000)
+  const fetchWeatherData = async (city: string) => {
+    setIsLoading(true)
+    setError(null)
+    try {
+      const weatherUrl = `https://api.openweathermap.org/data/2.5/weather?q=${city},india&APPID=${API_KEY}&units=metric`
+      const weatherResponse = await fetch(weatherUrl)
+      if (!weatherResponse.ok) { throw new Error("City not found. Please enter a valid city name.") }
+      const current = await weatherResponse.json()
+      const forecastUrl = `https://api.openweathermap.org/data/2.5/forecast?q=${city},india&APPID=${API_KEY}&units=metric`
+      const forecastResponse = await fetch(forecastUrl)
+      const forecast = await forecastResponse.json()
+      setWeatherData({ temp: Math.round(current.main.temp), humidity: current.main.humidity, windSpeed: Math.round(current.wind.speed * 3.6), condition: mapApiConditionToAppCondition(current.weather[0].main), rainfall: current.rain ? current.rain["1h"] || 0 : 0, })
+      setForecastData(processForecastData(forecast.list))
+      setLocation(`${current.name}, ${current.sys.country}`)
+      setLastUpdatedTime(new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }));
+      toast({ title: "Weather Updated", description: `Successfully fetched weather for ${current.name}.` })
+    } catch (err: any) {
+      setError(err.message || "Failed to fetch weather data. Please try again.")
+      toast({ title: "Error", description: err.message || "Could not fetch weather data.", variant: "destructive" })
+      setWeatherData(null)
+      setForecastData([])
+    } finally {
+      setIsLoading(false)
+    }
   }
 
-  // Get recommendations for the selected crop
-  const recommendations = getRecommendations(mockWeatherData, selectedCrop)
+  useEffect(() => {
+    fetchWeatherData(cityInput)
+  }, [])
+
+  const handleSearch = (e: React.FormEvent) => {
+    e.preventDefault()
+    if (cityInput.trim()) {
+      fetchWeatherData(cityInput.trim())
+    }
+  }
+
+  const recommendations = getRecommendations(weatherData, selectedCrop)
 
   return (
-    <main className="flex min-h-screen flex-col bg-green-50">
-      <header className="bg-green-700 text-white p-4 flex items-center gap-2">
+    <main className="min-h-screen bg-gray-50 text-gray-800">
+      <header className="bg-white/70 backdrop-blur-sm sticky top-0 z-10 p-4 flex items-center gap-2 border-b">
         <Link href="/">
-          <Button variant="ghost" size="icon" className="text-white">
-            <ArrowLeft className="h-6 w-6" />
-          </Button>
+          <Button variant="ghost" size="icon"><ArrowLeft className="h-5 w-5" /></Button>
         </Link>
-        <h1 className="text-xl font-bold">मौसम (Weather)</h1>
+        <h1 className="text-lg font-semibold">Weather Dashboard</h1>
       </header>
 
-      <div className="flex-1 p-4 flex flex-col gap-4">
-        {/* Location and refresh section */}
-        <div className="flex justify-between items-center">
-          <div className="flex items-center gap-1 text-sm">
-            <MapPin className="h-4 w-4 text-green-700" />
-            <span>{mockWeatherData.location}</span>
-          </div>
-          <Button
-            variant="outline"
-            size="sm"
-            className="flex items-center gap-1 text-xs"
-            onClick={refreshWeather}
-            disabled={isRefreshing}
-          >
-            <RefreshCw className={`h-3 w-3 ${isRefreshing ? "animate-spin" : ""}`} />
-            {isRefreshing ? "अपडेट हो रहा है..." : "अपडेट करें"}
+      <div className="p-4 md:p-6 space-y-6">
+        {/* Search Section */}
+        <div className="flex flex-col sm:flex-row gap-2">
+          <form onSubmit={handleSearch} className="flex flex-1 gap-2">
+            <Input type="text" value={cityInput} onChange={(e) => setCityInput(e.target.value)} placeholder="Enter city name..." />
+            <Button type="submit" disabled={isLoading}>{isLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}</Button>
+          </form>
+          <Button variant="outline" className="flex items-center gap-2" onClick={() => fetchWeatherData(cityInput)} disabled={isLoading}>
+            <RefreshCw className={`h-4 w-4 ${isLoading ? "animate-spin" : ""}`} />
+            <span>Refresh</span>
           </Button>
         </div>
 
-        {/* Current weather card */}
-        <Card className="p-4 bg-gradient-to-br from-blue-500 to-blue-700 text-white">
-          <div className="flex justify-between items-start">
-            <div>
-              <h2 className="text-2xl font-bold">{mockWeatherData.current.temp}°C</h2>
-              <p className="text-sm opacity-90">आज, {mockWeatherData.forecast[0].date}</p>
-              <div className="flex items-center gap-4 mt-4">
-                <div className="flex items-center gap-1">
-                  <Droplets className="h-4 w-4" />
-                  <span className="text-sm">{mockWeatherData.current.humidity}%</span>
-                </div>
-                <div className="flex items-center gap-1">
-                  <Wind className="h-4 w-4" />
-                  <span className="text-sm">{mockWeatherData.current.windSpeed} km/h</span>
-                </div>
-                <div className="flex items-center gap-1">
-                  <CloudRain className="h-4 w-4" />
-                  <span className="text-sm">{mockWeatherData.current.rainfall} mm</span>
-                </div>
+        {/* Conditional Rendering for Main Content */}
+        {isLoading ? (
+          <div className="flex flex-col items-center justify-center pt-24">
+            <Loader2 className="h-12 w-12 animate-spin text-green-600" />
+            <p className="mt-4 text-gray-500">Fetching latest weather data...</p>
+          </div>
+        ) : error ? (
+          <Card className="bg-red-50 border-red-200 text-red-800">
+            <CardHeader><CardTitle className="flex items-center gap-2"><AlertTriangle />Oops! Something went wrong.</CardTitle></CardHeader>
+            <CardContent><p>{error}</p></CardContent>
+          </Card>
+        ) : (
+          weatherData && (
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+              {/* Left Column: Current & Forecast */}
+              <div className="lg:col-span-1 space-y-6">
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="text-base font-medium">{location}</CardTitle>
+                    <p className="text-sm text-gray-500">Last updated: {lastUpdatedTime}</p>
+                  </CardHeader>
+                  <CardContent className="flex items-center justify-between">
+                    <div className="space-y-1">
+                      <span className="text-6xl font-bold">{weatherData.temp}°C</span>
+                      <p className="text-lg capitalize text-gray-600">{weatherData.condition}</p>
+                    </div>
+                    {getWeatherIcon(weatherData.condition, 80)}
+                  </CardContent>
+                  <div className="p-6 pt-0 grid grid-cols-3 divide-x text-center">
+                    <div className="px-2"> <h4 className="font-semibold">{weatherData.humidity}%</h4> <p className="text-xs text-gray-500">Humidity</p> </div>
+                    <div className="px-2"> <h4 className="font-semibold">{weatherData.windSpeed} km/h</h4> <p className="text-xs text-gray-500">Wind</p> </div>
+                    <div className="px-2"> <h4 className="font-semibold">{weatherData.rainfall} mm</h4> <p className="text-xs text-gray-500">Rainfall</p> </div>
+                  </div>
+                </Card>
+
+                <Card>
+                  <CardHeader><CardTitle>5-Day Forecast</CardTitle></CardHeader>
+                  <CardContent className="space-y-2">
+                    {forecastData.map((day, index) => (
+                      <div key={index} className="flex items-center justify-between border-t py-2 first:border-none first:pt-0 last:pb-0">
+                        <p className="font-medium w-1/3">{day.day}</p>
+                        <div className="w-1/3 flex justify-center">{getWeatherIcon(day.condition, 24)}</div>
+                        <p className="w-1/3 text-right font-semibold">{day.temp}°C</p>
+                      </div>
+                    ))}
+                  </CardContent>
+                </Card>
+              </div>
+
+              {/* Right Column: Recommendations */}
+              <div className="lg:col-span-2">
+                <Card>
+                  <CardHeader>
+                    <CardTitle>Farming Advisory</CardTitle>
+                    <div className="flex gap-2 pt-4">
+                      {crops.map((crop) => (
+                        <Button key={crop} size="sm" variant={selectedCrop === crop ? "default" : "outline"} onClick={() => setSelectedCrop(crop)}>
+                          {crop}
+                        </Button>
+                      ))}
+                    </div>
+                  </CardHeader>
+                  <CardContent>
+                    <Tabs defaultValue="recommendations">
+                      <TabsList className="grid w-full grid-cols-2">
+                        <TabsTrigger value="recommendations"><Leaf className="h-4 w-4 mr-2" />Recommendations</TabsTrigger>
+                        <TabsTrigger value="calendar"><Calendar className="h-4 w-4 mr-2" />Calendar</TabsTrigger>
+                      </TabsList>
+                      <TabsContent value="recommendations" className="pt-4 space-y-3">
+                        {recommendations.map((rec, index) => (
+                          <div key={index} className="flex items-start gap-3 p-3 bg-gray-50 rounded-lg">
+                            <div className="flex-shrink-0 text-green-600 pt-1"><Sprout size={20}/></div>
+                            <p className="text-sm text-gray-700">{rec.text}</p>
+                          </div>
+                        ))}
+                      </TabsContent>
+                      <TabsContent value="calendar" className="pt-4 space-y-3">
+                        <div className="flex items-start gap-3 p-3 bg-gray-50 rounded-lg">
+                          <div className="flex-shrink-0 text-green-600 pt-1"><Tractor size={20}/></div>
+                          <p className="text-sm text-gray-700"><b>Land Prep & Sowing:</b> Ensure proper tillage and timely sowing for {selectedCrop}.</p>
+                        </div>
+                         <div className="flex items-start gap-3 p-3 bg-gray-50 rounded-lg">
+                          <div className="flex-shrink-0 text-green-600 pt-1"><Droplets size={20}/></div>
+                          <p className="text-sm text-gray-700"><b>Irrigation:</b> Monitor soil moisture and irrigate at critical growth stages.</p>
+                        </div>
+                      </TabsContent>
+                    </Tabs>
+                  </CardContent>
+                </Card>
               </div>
             </div>
-            <div className="bg-white/20 p-3 rounded-full">
-              {mockWeatherData.current.condition === "sunny" ? (
-                <Sun className="h-10 w-10" />
-              ) : mockWeatherData.current.condition === "rainy" ? (
-                <CloudRain className="h-10 w-10" />
-              ) : (
-                <Cloud className="h-10 w-10" />
-              )}
-            </div>
-          </div>
-          <p className="text-xs mt-4 opacity-70">अंतिम अपडेट: {mockWeatherData.lastUpdated}</p>
-        </Card>
-
-        {/* 5-day forecast */}
-        <div className="overflow-x-auto pb-2">
-          <div className="flex gap-3 min-w-max">
-            {mockWeatherData.forecast.map((day, index) => (
-              <WeatherCard key={index} day={day} />
-            ))}
-          </div>
-        </div>
-
-        {/* Crop selector */}
-        <div className="mt-2">
-          <h3 className="text-sm font-medium mb-2 flex items-center gap-1">
-            <ThermometerSun className="h-4 w-4 text-green-700" />
-            फसल के अनुसार सलाह (Crop Recommendations)
-          </h3>
-          <div className="flex gap-2 overflow-x-auto pb-2">
-            {mockWeatherData.crops.map((crop) => (
-              <Button
-                key={crop}
-                variant={selectedCrop === crop ? "default" : "outline"}
-                className={`rounded-full text-xs px-3 py-1 h-auto ${
-                  selectedCrop === crop ? "bg-green-600 hover:bg-green-700" : ""
-                }`}
-                onClick={() => setSelectedCrop(crop)}
-              >
-                {crop}
-              </Button>
-            ))}
-          </div>
-        </div>
-
-        {/* Weather tabs - Daily and Weekly */}
-        <Tabs defaultValue="recommendations" className="mt-2">
-          <TabsList className="grid grid-cols-2 mb-2">
-            <TabsTrigger value="recommendations" className="text-sm">
-              <Info className="h-4 w-4 mr-1" />
-              सलाह
-            </TabsTrigger>
-            <TabsTrigger value="calendar" className="text-sm">
-              <Calendar className="h-4 w-4 mr-1" />
-              कृषि कैलेंडर
-            </TabsTrigger>
-          </TabsList>
-
-          <TabsContent value="recommendations" className="space-y-3">
-            {recommendations.map((rec, index) => (
-              <WeatherRecommendation key={index} recommendation={rec} />
-            ))}
-
-            <Card className="p-3 border-dashed border-2 border-green-200 bg-green-50">
-              <p className="text-sm text-center text-green-800">
-                ये सलाह आपके क्षेत्र और फसल के अनुसार दी गई हैं। अधिक जानकारी के लिए कृषि विशेषज्ञ से संपर्क करें।
-              </p>
-            </Card>
-          </TabsContent>
-
-          <TabsContent value="calendar">
-            <Card className="p-4">
-              <h3 className="font-medium text-green-800 mb-2">{selectedCrop} - मई कृषि कैलेंडर</h3>
-              <ul className="space-y-2 text-sm">
-                <li className="flex items-start gap-2">
-                  <span className="bg-green-100 text-green-800 rounded-full h-5 w-5 flex items-center justify-center flex-shrink-0 mt-0.5">
-                    1
-                  </span>
-                  <span>पहला पखवाड़ा: सिंचाई प्रबंधन, खरपतवार नियंत्रण</span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <span className="bg-green-100 text-green-800 rounded-full h-5 w-5 flex items-center justify-center flex-shrink-0 mt-0.5">
-                    2
-                  </span>
-                  <span>दूसरा पखवाड़ा: कीट नियंत्रण, पोषक तत्वों का छिड़काव</span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <span className="bg-green-100 text-green-800 rounded-full h-5 w-5 flex items-center justify-center flex-shrink-0 mt-0.5">
-                    3
-                  </span>
-                  <span>तीसरा पखवाड़ा: रोग नियंत्रण, फसल की निगरानी</span>
-                </li>
-              </ul>
-            </Card>
-          </TabsContent>
-        </Tabs>
-
-        {/* Offline mode notice */}
-        <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-3 mt-auto">
-          <p className="text-xs text-yellow-800 flex items-center gap-1">
-            <Info className="h-4 w-4" />
-            ऑफलाइन मोड: आप पिछले अपडेट किए गए मौसम डेटा देख रहे हैं। ताज़ा जानकारी के लिए इंटरनेट से कनेक्ट करें।
-          </p>
-        </div>
+          )
+        )}
       </div>
     </main>
-  )
-}
-
-// This component is needed for the import in the file
-function Cloud(props: any) {
-  return (
-    <svg
-      {...props}
-      xmlns="http://www.w3.org/2000/svg"
-      width="24"
-      height="24"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z" />
-    </svg>
   )
 }

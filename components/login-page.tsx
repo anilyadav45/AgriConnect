@@ -68,17 +68,17 @@ export default function LoginPage() {
             <Leaf className="h-8 w-8" />
           </div>
           <h1 className="text-2xl font-bold text-green-800">AgriConnect</h1>
-          <p className="text-green-600 mt-1">किसानों के लिए एक डिजिटल साथी</p>
+          <p className="text-green-600 mt-1">A Digital Companion for Farmers</p>
         </div>
 
         <Card className="w-full">
           <form onSubmit={handleLogin} className="p-6 space-y-4">
             <div className="space-y-2">
-              <Label htmlFor="phone">फ़ोन नंबर</Label>
+              <Label htmlFor="phone">Phone Number</Label>
               <Input
                 id="phone"
                 type="tel"
-                placeholder="अपना फ़ोन नंबर दर्ज करें"
+                placeholder="Enter your phone number"
                 value={loginData.phone}
                 onChange={(e) => setLoginData({ ...loginData, phone: e.target.value })}
               />
@@ -86,32 +86,32 @@ export default function LoginPage() {
 
             <div className="space-y-2">
               <div className="flex justify-between">
-                <Label htmlFor="password">पासवर्ड</Label>
+                <Label htmlFor="password">Password</Label>
                 <Link href="/forgot-password" className="text-xs text-green-600 hover:underline">
-                  पासवर्ड भूल गए?
+                  Forgot password?
                 </Link>
               </div>
               <Input
                 id="password"
                 type="password"
-                placeholder="अपना पासवर्ड दर्ज करें"
+                placeholder="Enter your password"
                 value={loginData.password}
                 onChange={(e) => setLoginData({ ...loginData, password: e.target.value })}
               />
             </div>
 
             <Button type="submit" className="w-full bg-green-600 hover:bg-green-700" disabled={isLoading}>
-              {isLoading ? "लॉगिन हो रहा है..." : "लॉगिन करें"}
+              {isLoading ? "Logging in..." : "Login"}
             </Button>
 
             <div className="text-center text-sm text-gray-500 mt-4">
-              <p>डेमो के लिए, डिफ़ॉल्ट लॉगिन: फ़ोन: 9876543210, पासवर्ड: password123</p>
+              <p>For demo, default login: Phone: 9876543210, Password: password123</p>
             </div>
           </form>
         </Card>
 
         <div className="text-center mt-6 text-sm text-gray-600">
-          <p>© 2025 AgriConnect | सभी अधिकार सुरक्षित</p>
+          <p>© 2025 AgriConnect | All rights reserved</p>
         </div>
       </div>
     </main>
